@@ -1,0 +1,25 @@
+---
+# Final check after the pipeline: every server runs the expected Java major.
+- name: Verify the Java runtime on every server
+  hosts: "{{ target | default('all') }}"
+  gather_facts: false
+  vars:
+    expected_java: 21
+  tasks:
+    - name: Read the Java version
+      ansible.builtin.command: java -version
+      register: verify_java
+      changed_when: false
+
+    - name: Read which JDK /usr/bin/java points to
+      ansible.builtin.command: readlink -f /usr/bin/java
+      register: verify_java_path
+      changed_when: false
+
+    - name: Assert the expected Temurin major is active
+      ansible.builtin.assert:
+        that:
+          - ('version "' ~ expected_java ~ '.') in verify_java.stderr
+          - ('temurin-' ~ expected_java ~ '-jdk') in verify_java_path.stdout
+        success_msg: "{{ inventory_hostname }}: {{ verify_java_path.stdout }}"
+        fail_msg: "{{ inventory_hostname }}: {{ verify_java.stderr }}"
