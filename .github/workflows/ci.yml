@@ -1,0 +1,50 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - name: terraform fmt
+        run: terraform fmt -check -recursive -diff
+      - name: terraform init + validate
+        run: |
+          terraform -chdir=terraform init -backend=false -input=false
+          terraform -chdir=terraform validate
+      - name: terraform test (unit tests, mocked providers)
+        run: terraform -chdir=terraform test
+      - name: tflint
+        run: docker run --rm -v "$PWD:/data" ghcr.io/terraform-linters/tflint:latest --chdir=terraform
+      - name: shellcheck
+        run: shellcheck scripts/*.sh server-image/entrypoint.sh
+      - name: ansible-lint
+        run: pip install ansible-lint && ansible-lint --profile production playbooks/
+
+  pipeline:
+    # The full flow on a real runner: Terraform creates the servers and the inventory,
+    # Ansible patches them, installs Java 17, upgrades to 21 and verifies.
+    needs: static
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v5
+      - uses: hashicorp/setup-terraform@v3
+        with:
+          terraform_wrapper: false
+      - run: pip install ansible-core
+      - name: Run the pipeline
+        run: bash scripts/run-pipeline.sh
+      - name: Show the generated inventory
+        if: always()
+        run: cat inventory/hosts.ini || true
+      - name: terraform destroy
+        if: always()
+        run: terraform -chdir=terraform destroy -auto-approve -input=false
