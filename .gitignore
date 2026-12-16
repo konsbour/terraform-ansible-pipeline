@@ -1,0 +1,6 @@
+.terraform/
+*.tfstate
+*.tfstate.*
+.ssh/
+inventory/
+ansible-patching/
